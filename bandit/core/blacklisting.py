@@ -67,6 +67,7 @@ def blacklist(context, config):
 
         for check in blacklists[node_type]:
             for name in context.node.names:
+                full_name = prefix + name.name
                 for qn in check["qualnames"]:
-                    if (prefix + name.name).startswith(qn):
-                        return report_issue(check, name.name)
+                    if full_name == qn or full_name.startswith(qn + "."):
+                        return report_issue(check, qn)

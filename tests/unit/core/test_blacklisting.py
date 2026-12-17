@@ -2,8 +2,11 @@
 # Copyright 2016 Hewlett-Packard Development Company, L.P.
 #
 # SPDX-License-Identifier: Apache-2.0
+import ast
+
 import testtools
 
+from bandit.blacklists import imports as blacklist_imports
 from bandit.core import blacklisting
 
 
@@ -31,3 +34,26 @@ class BlacklistingTests(testtools.TestCase):
         self.assertEqual({}, issue_dict["issue_cwe"])
         self.assertEqual("HIGH", issue_dict["issue_confidence"])
         self.assertEqual("test name", issue_dict["issue_text"])
+
+    def test_import_from_uses_matched_qualname_and_dot_boundary(self):
+        class _Ctx:
+            def __init__(self, node):
+                self.node = node
+
+        config = blacklist_imports.gen_blacklist()
+
+        from_node = ast.parse("from pickle import loads").body[0]
+        from_issue = blacklisting.blacklist(_Ctx(from_node), config)
+        self.assertIsNotNone(from_issue)
+        self.assertIn("pickle module", from_issue.text)
+        self.assertNotIn("loads module", from_issue.text)
+
+        xml_node = ast.parse(
+            "from xml.etree.ElementTree import parse"
+        ).body[0]
+        xml_issue = blacklisting.blacklist(_Ctx(xml_node), config)
+        self.assertIsNotNone(xml_issue)
+        self.assertIn("xml.etree.ElementTree", xml_issue.text)
+
+        prefix_node = ast.parse("import pickle_utils").body[0]
+        self.assertIsNone(blacklisting.blacklist(_Ctx(prefix_node), config))
