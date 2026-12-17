@@ -135,6 +135,7 @@ import sarif_om as om
 from jschema_to_python.to_json import to_json
 
 import bandit
+from bandit.core import constants
 from bandit.core import docs_utils
 
 LOG = logging.getLogger(__name__)
@@ -187,7 +188,7 @@ def report(manager, fileobj, sev_level, conf_level, lines=-1):
 
     issues = manager.get_issue_list(sev_level=sev_level, conf_level=conf_level)
 
-    add_results(issues, run)
+    add_results(issues, run, lines=lines)
 
     serializedLog = to_json(log)
 
@@ -225,22 +226,39 @@ def add_skipped_file_notifications(skips, invocation):
         invocation.tool_configuration_notifications.append(notification)
 
 
-def add_results(issues, run):
+def add_results(issues, run, lines=-1):
     if run.results is None:
         run.results = []
 
     rules = {}
     rule_indices = {}
+    rule_confidences = {}
     for issue in issues:
-        result = create_result(issue, rules, rule_indices)
+        result = create_result(issue, rules, rule_indices, lines=lines)
+        rule_confidences.setdefault(result.rule_id, []).append(
+            issue.confidence
+        )
         run.results.append(result)
+
+    for rule_id, rule in rules.items():
+        confidences = rule_confidences.get(rule_id)
+        if confidences:
+            min_conf = min(
+                confidences,
+                key=lambda c: (
+                    constants.RANKING.index(c)
+                    if c in constants.RANKING
+                    else len(constants.RANKING)
+                ),
+            )
+            rule.properties["precision"] = min_conf.lower()
 
     if len(rules) > 0:
         run.tool.driver.rules = list(rules.values())
 
 
-def create_result(issue, rules, rule_indices):
-    issue_dict = issue.as_dict()
+def create_result(issue, rules, rule_indices, lines=-1):
+    issue_dict = issue.as_dict(max_lines=lines)
 
     rule, rule_index = create_or_find_rule(issue_dict, rules, rule_indices)
 
@@ -287,18 +305,31 @@ def add_region_and_context_region(
 ):
     if code:
         first_line_number, snippet_lines = parse_code(code)
-        snippet_line = snippet_lines[line_range[0] - first_line_number]
-        snippet = om.ArtifactContent(text=snippet_line)
+        idx = line_range[0] - first_line_number
+        if 0 <= idx < len(snippet_lines):
+            snippet = om.ArtifactContent(text=snippet_lines[idx])
+        else:
+            snippet = None
     else:
         snippet = None
 
-    physical_location.region = om.Region(
-        start_line=line_range[0],
-        end_line=line_range[1] if len(line_range) > 1 else line_range[0],
-        start_column=col_offset + 1,
-        end_column=end_col_offset + 1,
-        snippet=snippet,
-    )
+    start_line = line_range[0]
+    end_line = max(line_range[-1] if line_range else start_line, start_line)
+
+    region_kwargs = {
+        "start_line": start_line,
+        "end_line": end_line,
+        "snippet": snippet,
+    }
+    if col_offset is not None and col_offset >= 0:
+        region_kwargs["start_column"] = col_offset + 1
+        if end_col_offset is not None and (
+            (end_line == start_line and end_col_offset >= col_offset)
+            or (end_line > start_line and end_col_offset > 0)
+        ):
+            region_kwargs["end_column"] = end_col_offset + 1
+
+    physical_location.region = om.Region(**region_kwargs)
 
     if code:
         physical_location.context_region = om.Region(

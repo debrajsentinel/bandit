@@ -137,3 +137,99 @@ class SarifFormatterTests(testtools.TestCase):
                 self.tmp_fname,
                 physicalLocation["artifactLocation"]["uri"],
             )
+
+    def test_context_region_respects_lines(self):
+        with open(self.tmp_fname, "w") as f:
+            f.write(
+                "line1 = 1\n"
+                "line2 = 2\n"
+                "line3 = 3\n"
+                "assert True\n"
+                "line5 = 5\n"
+                "line6 = 6\n"
+            )
+        self.issue.lineno = 4
+        self.issue.linerange = [4]
+        self.issue.col_offset = 0
+        self.issue.end_col_offset = 11
+        self.manager.results = [self.issue]
+
+        with open(self.tmp_fname + ".sarif", "w") as out_f:
+            sarif.report(
+                self.manager, out_f, bandit.LOW, bandit.LOW, lines=5
+            )
+        with open(self.tmp_fname + ".sarif") as f:
+            data = json.load(f)
+        loc = data["runs"][0]["results"][0]["locations"][0][
+            "physicalLocation"
+        ]
+        self.assertEqual(2, loc["contextRegion"]["startLine"])
+        self.assertEqual(6, loc["contextRegion"]["endLine"])
+
+    def test_region_handles_missing_end_col_and_multiline_range(self):
+        b613 = issue.Issue(
+            severity=bandit.HIGH,
+            cwe=issue.Cwe.INAPPROPRIATE_ENCODING_FOR_OUTPUT_CONTEXT,
+            confidence=bandit.MEDIUM,
+            text="TrojanSource",
+            test_id="B613",
+            lineno=2,
+            col_offset=10,
+            end_col_offset=0,
+        )
+        b613.fname = self.tmp_fname
+        b613.linerange = [2, 3, 4]
+        b613.test = "trojansource"
+        self.manager.results = [b613]
+
+        with open(self.tmp_fname + ".b613.sarif", "w") as out_f:
+            sarif.report(self.manager, out_f, bandit.LOW, bandit.LOW)
+        with open(self.tmp_fname + ".b613.sarif") as f:
+            data = json.load(f)
+        reg = data["runs"][0]["results"][0]["locations"][0][
+            "physicalLocation"
+        ]["region"]
+        self.assertEqual(2, reg["startLine"])
+        self.assertEqual(4, reg["endLine"])
+        self.assertEqual(11, reg["startColumn"])
+        self.assertNotIn("endColumn", reg)
+
+    def test_rule_precision_order_independent(self):
+        high_issue = issue.Issue(
+            severity=bandit.MEDIUM,
+            cwe=issue.Cwe.OS_COMMAND_INJECTION,
+            confidence=bandit.HIGH,
+            text="High conf",
+            test_id="B602",
+            lineno=1,
+        )
+        high_issue.fname = "a.py"
+        high_issue.linerange = [1]
+        high_issue.test = "subprocess_popen_with_shell_equals_true"
+
+        low_issue = issue.Issue(
+            severity=bandit.MEDIUM,
+            cwe=issue.Cwe.OS_COMMAND_INJECTION,
+            confidence=bandit.LOW,
+            text="Low conf",
+            test_id="B602",
+            lineno=1,
+        )
+        low_issue.fname = "b.py"
+        low_issue.linerange = [1]
+        low_issue.test = "subprocess_popen_with_shell_equals_true"
+
+        precisions = []
+        for order in ([high_issue, low_issue], [low_issue, high_issue]):
+            self.manager.results = order
+            out_path = self.tmp_fname + ".order.sarif"
+            with open(out_path, "w") as out_f:
+                sarif.report(self.manager, out_f, bandit.LOW, bandit.LOW)
+            with open(out_path) as f:
+                data = json.load(f)
+            precisions.append(
+                data["runs"][0]["tool"]["driver"]["rules"][0]["properties"][
+                    "precision"
+                ]
+            )
+        self.assertEqual(["low", "low"], precisions)
