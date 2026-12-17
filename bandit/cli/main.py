@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bandit is a tool designed to find common security issues in Python code."""
 import argparse
+import configparser
 import fnmatch
 import logging
 import os
@@ -81,21 +82,78 @@ def _init_extensions():
     return ext_loader.MANAGER
 
 
+def _parse_ini_bool(val, option_name):
+    """Parse a boolean option from a .bandit ini file."""
+    if val is None or val == "":
+        return None
+    if isinstance(val, bool):
+        return val
+    parsed = configparser.ConfigParser.BOOLEAN_STATES.get(
+        str(val).strip().lower()
+    )
+    if parsed is None:
+        LOG.error(
+            "Invalid boolean value '%s' for ini option '%s'",
+            val,
+            option_name,
+        )
+        sys.exit(2)
+    return parsed
+
+
+def _parse_ini_int(val, option_name):
+    """Parse an integer option from a .bandit ini file."""
+    if val is None or val == "":
+        return None
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        LOG.error(
+            "Invalid integer value '%s' for ini option '%s'",
+            val,
+            option_name,
+        )
+        sys.exit(2)
+
+
+def _parse_ini_level(val, option_name):
+    """Parse a severity/confidence level from a .bandit ini file."""
+    if val is None or val == "":
+        return None
+    level_map = {"all": 1, "low": 2, "medium": 3, "high": 4}
+    normalized = str(val).strip().lower()
+    if normalized in level_map:
+        return level_map[normalized]
+    try:
+        parsed = int(val)
+    except (TypeError, ValueError):
+        parsed = None
+    if parsed is None or not 1 <= parsed <= len(constants.RANKING):
+        LOG.error(
+            "Invalid level value '%s' for ini option '%s'",
+            val,
+            option_name,
+        )
+        sys.exit(2)
+    return parsed
+
+
 def _log_option_source(default_val, arg_val, ini_val, option_name):
     """It's useful to show the source of each option."""
+    ini_set = ini_val is not None and ini_val != ""
     # When default value is not defined, arg_val and ini_val is deterministic
     if default_val is None:
         if arg_val:
             LOG.info("Using command line arg for %s", option_name)
             return arg_val
-        elif ini_val:
+        elif ini_set:
             LOG.info("Using ini file for %s", option_name)
             return ini_val
         else:
             return None
     # No value passed to command line and default value is used
     elif default_val == arg_val:
-        return ini_val if ini_val else arg_val
+        return ini_val if ini_set else arg_val
     # Certainly a value is passed to command line
     else:
         return arg_val
@@ -427,9 +485,6 @@ def main():
 
     # setup work - parse arguments, and initialize BanditManager
     args = parser.parse_args()
-    # Check if `--msg-template` is not present without custom formatter
-    if args.output_format != "custom" and args.msg_template is not None:
-        parser.error("--msg-template can only be used with --format=custom")
 
     # Check if confidence or severity level have been specified with strings
     if args.severity_string is not None:
@@ -459,7 +514,7 @@ def main():
     if ini_options:
         # prefer command line, then ini file
         args.config_file = _log_option_source(
-            parser.get_default("configfile"),
+            parser.get_default("config_file"),
             args.config_file,
             ini_options.get("configfile"),
             "config file",
@@ -502,7 +557,7 @@ def main():
         args.recursive = _log_option_source(
             parser.get_default("recursive"),
             args.recursive,
-            ini_options.get("recursive"),
+            _parse_ini_bool(ini_options.get("recursive"), "recursive"),
             "recursive scan",
         )
 
@@ -516,7 +571,7 @@ def main():
         args.context_lines = _log_option_source(
             parser.get_default("context_lines"),
             args.context_lines,
-            int(ini_options.get("number") or 0) or None,
+            _parse_ini_int(ini_options.get("number"), "number"),
             "max code lines output for issue",
         )
 
@@ -530,14 +585,14 @@ def main():
         args.severity = _log_option_source(
             parser.get_default("severity"),
             args.severity,
-            ini_options.get("level"),
+            _parse_ini_level(ini_options.get("level"), "level"),
             "severity level",
         )
 
         args.confidence = _log_option_source(
             parser.get_default("confidence"),
             args.confidence,
-            ini_options.get("confidence"),
+            _parse_ini_level(ini_options.get("confidence"), "confidence"),
             "confidence level",
         )
 
@@ -561,32 +616,39 @@ def main():
             ini_options.get("output"),
             "output file",
         )
+        if isinstance(args.output_file, str):
+            try:
+                args.output_file = open(
+                    args.output_file, "w", encoding="utf-8"
+                )
+            except OSError as e:
+                parser.error(f"can't open '{args.output_file}': {e}")
 
         args.verbose = _log_option_source(
             parser.get_default("verbose"),
             args.verbose,
-            ini_options.get("verbose"),
+            _parse_ini_bool(ini_options.get("verbose"), "verbose"),
             "output extra information",
         )
 
         args.debug = _log_option_source(
             parser.get_default("debug"),
             args.debug,
-            ini_options.get("debug"),
+            _parse_ini_bool(ini_options.get("debug"), "debug"),
             "debug mode",
         )
 
         args.quiet = _log_option_source(
             parser.get_default("quiet"),
             args.quiet,
-            ini_options.get("quiet"),
+            _parse_ini_bool(ini_options.get("quiet"), "quiet"),
             "silent mode",
         )
 
         args.ignore_nosec = _log_option_source(
             parser.get_default("ignore_nosec"),
             args.ignore_nosec,
-            ini_options.get("ignore-nosec"),
+            _parse_ini_bool(ini_options.get("ignore-nosec"), "ignore-nosec"),
             "do not skip lines with # nosec",
         )
 
@@ -596,6 +658,10 @@ def main():
             ini_options.get("baseline"),
             "path of a baseline report",
         )
+
+    # Check if `--msg-template` is not present without custom formatter
+    if args.output_format != "custom" and args.msg_template is not None:
+        parser.error("--msg-template can only be used with --format=custom")
 
     try:
         b_conf = b_config.BanditConfig(config_file=args.config_file)

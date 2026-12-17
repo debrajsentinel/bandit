@@ -326,3 +326,56 @@ class BanditCLIMainTests(testtools.TestCase):
             mock_mgr_results_ct.return_value = 1
 
             self.assertRaisesRegex(SystemExit, "0", bandit.main)
+
+    def test_ini_false_booleans_and_types(self):
+        temp_directory = self.useFixture(fixtures.TempDir()).path
+        os.chdir(temp_directory)
+        target_py = os.path.join(temp_directory, "sample.py")
+        ini_file = os.path.join(temp_directory, ".bandit")
+        out_file = os.path.join(temp_directory, "report.txt")
+        with open(target_py, "w") as fd:
+            fd.write("assert True  # nosec\n")
+        with open(ini_file, "w") as fd:
+            fd.write(
+                "[bandit]\n"
+                "ignore-nosec = false\n"
+                "verbose = false\n"
+                "debug = false\n"
+                "quiet = false\n"
+                "recursive = false\n"
+                "number = 0\n"
+                "level = low\n"
+                "confidence = medium\n"
+                "format = custom\n"
+                f"output = {out_file}\n"
+            )
+        with mock.patch(
+            "sys.argv",
+            [
+                "bandit",
+                "--ini",
+                ini_file,
+                "--msg-template",
+                "{test_id}:{line}",
+                target_py,
+            ],
+        ):
+            self.assertRaisesRegex(SystemExit, "0", bandit.main)
+        self.assertTrue(os.path.isfile(out_file))
+
+    def test_ini_invalid_boolean_exits(self):
+        self.assertRaisesRegex(
+            SystemExit,
+            "2",
+            bandit._parse_ini_bool,
+            "notabool",
+            "ignore-nosec",
+        )
+
+    def test_log_option_source_preserves_falsy_zero_and_false(self):
+        self.assertEqual(
+            0, bandit._log_option_source(3, 3, 0, "max code lines")
+        )
+        self.assertIs(
+            False, bandit._log_option_source(False, False, False, "ignore")
+        )
