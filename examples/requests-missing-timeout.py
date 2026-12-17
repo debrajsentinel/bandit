@@ -66,3 +66,5 @@ with httpx.Client(timeout=5) as client:
     client.get('https://gmail.com')
 async with httpx.AsyncClient(timeout=5) as client:
     await client.get('https://gmail.com')
+requests.get('https://gmail.com', timeout=get_timeout())
+requests.get('https://gmail.com', timeout=cfg['timeout'])

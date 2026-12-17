@@ -44,3 +44,8 @@ def open_ssl_socket(version=SSL.TLSv1_1_METHOD):
 # this one will pass ok
 def open_ssl_socket(version=SSL.TLSv1_2_METHOD):
     pass
+
+
+# dynamic expressions specifying ssl_version should not trigger B504
+ssl.wrap_socket(ssl_version=get_tls_version())
+ssl.wrap_socket(ssl_version=config["ssl_version"])

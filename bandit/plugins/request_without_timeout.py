@@ -61,7 +61,7 @@ def request_without_timeout(context):
 
     if qualname == "requests" and context.call_function_name in HTTP_VERBS:
         # check for missing timeout
-        if context.check_call_arg_value("timeout") is None:
+        if "timeout" not in (context.call_keywords or {}):
             return bandit.Issue(
                 severity=bandit.MEDIUM,
                 confidence=bandit.LOW,
