@@ -328,7 +328,8 @@ pre {
 
     # build the skipped string to insert in the report
     skipped_str = "".join(
-        f"{fname} <b>reason:</b> {reason}<br>"
+        f"{html_escape(str(fname), quote=True)} <b>reason:</b> "
+        f"{html_escape(str(reason), quote=True)}<br>"
         for fname, reason in manager.get_skipped()
     )
     if skipped_str:
@@ -357,20 +358,21 @@ pre {
             candidates = candidate_block.format(candidate_list=candidates_str)
 
         url = docs_utils.get_url(issue.test_id)
+        sev_lower = html_escape(str(issue.severity).lower(), quote=True)
         results_str += issue_block.format(
             issue_no=index,
-            issue_class=f"issue-sev-{issue.severity.lower()}",
-            test_name=issue.test,
-            test_id=issue.test_id,
-            test_text=issue.text,
-            severity=issue.severity,
-            confidence=issue.confidence,
+            issue_class=f"issue-sev-{sev_lower}",
+            test_name=html_escape(str(issue.test), quote=True),
+            test_id=html_escape(str(issue.test_id), quote=True),
+            test_text=html_escape(str(issue.text), quote=True),
+            severity=html_escape(str(issue.severity), quote=True),
+            confidence=html_escape(str(issue.confidence), quote=True),
             cwe=issue.cwe,
-            cwe_link=issue.cwe.link(),
-            path=issue.fname,
+            cwe_link=html_escape(str(issue.cwe.link()), quote=True),
+            path=html_escape(str(issue.fname), quote=True),
             code=code,
             candidates=candidates,
-            url=url,
+            url=html_escape(str(url), quote=True),
             line_number=issue.lineno,
         )
 

@@ -148,6 +148,35 @@ class HtmlFormatterTests(testtools.TestCase):
             contents = f.read()
         self.assertNotIn(marker, contents)
 
+    @mock.patch("bandit.core.issue.Issue.get_code")
+    @mock.patch("bandit.core.manager.BanditManager.get_issue_list")
+    def test_escaping_metadata_and_skipped(self, get_issue_list, get_code):
+        self.manager.metrics.data["_totals"] = {"loc": 10, "nosec": 0}
+        xss_file = '<script>alert("fname")</script>.py'
+        xss_text = '<img src=x onerror="alert(1)">'
+        xss_reason = "<svg onload=alert(2)>"
+
+        self.manager.skipped = [(xss_file, xss_reason)]
+        issue_a = _get_issue_instance()
+        issue_a.fname = xss_file
+        issue_a.text = xss_text
+        issue_a.test = "<b>bad</b>"
+        get_code.return_value = "x = 1"
+        get_issue_list.return_value = [issue_a]
+
+        with open(self.tmp_fname, "w") as tmp_file:
+            b_html.report(self.manager, tmp_file, bandit.LOW, bandit.LOW)
+
+        with open(self.tmp_fname) as f:
+            contents = f.read()
+
+        self.assertNotIn(xss_file, contents)
+        self.assertNotIn(xss_text, contents)
+        self.assertNotIn(xss_reason, contents)
+        self.assertNotIn("<b>bad</b>", contents)
+        self.assertIn("&lt;script&gt;", contents)
+        self.assertIn("&lt;img src=x", contents)
+
 
 def _get_issue_instance(
     severity=bandit.MEDIUM, cwe=123, confidence=bandit.MEDIUM
