@@ -393,3 +393,14 @@ class ManagerTests(testtools.TestCase):
                 [issue_a, issue_b], [issue_a, issue_b, issue_c]
             ),
         )
+
+    def test_parse_nosec_comment_ignores_identifier_prefix(self):
+        self.assertIsNone(
+            manager._parse_nosec_comment(
+                "# nosec_lines is a dict of line numbers"
+            )
+        )
+        self.assertEqual(set(), manager._parse_nosec_comment("# nosec"))
+        self.assertEqual(
+            {"B101"}, manager._parse_nosec_comment("# nosec: B101")
+        )
