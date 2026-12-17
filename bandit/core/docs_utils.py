@@ -16,20 +16,24 @@ def get_url(bid):
 
     info = extension_loader.MANAGER.plugins_by_id.get(bid)
     if info is not None:
-        return f"{base_url}plugins/{bid.lower()}_{info.plugin.__name__}.html"
+        # B508/B509 doc files match entry-point name rather than function name.
+        slug = (
+            info.name if bid in ("B508", "B509") else info.plugin.__name__
+        )
+        return f"{base_url}plugins/{bid.lower()}_{slug}.html"
 
     info = extension_loader.MANAGER.blacklist_by_id.get(bid)
     if info is not None:
         template = "blacklists/blacklist_{kind}.html#{id}-{name}"
-        info["name"] = info["name"].replace("_", "-")
+        name = info["name"].replace("_", "-")
+        item_id = info["id"]
 
-        if info["id"].startswith("B3"):  # B3XX
+        if item_id.startswith("B3"):  # B3XX
             # Some of the links are combined, so we have exception cases
-            if info["id"] in ["B304", "B305"]:
-                info = info.copy()
-                info["id"] = "b304-b305"
-                info["name"] = "ciphers-and-modes"
-            elif info["id"] in [
+            if item_id in ["B304", "B305"]:
+                item_id = "b304-b305"
+                name = "ciphers-and-modes"
+            elif item_id in [
                 "B313",
                 "B314",
                 "B315",
@@ -37,17 +41,12 @@ def get_url(bid):
                 "B317",
                 "B318",
                 "B319",
-                "B320",
             ]:
-                info = info.copy()
-                info["id"] = "b313-b320"
-            ext = template.format(
-                kind="calls", id=info["id"], name=info["name"]
-            )
+                item_id = "b313-b319"
+                name = "xml"
+            ext = template.format(kind="calls", id=item_id, name=name)
         else:
-            ext = template.format(
-                kind="imports", id=info["id"], name=info["name"]
-            )
+            ext = template.format(kind="imports", id=item_id, name=name)
 
         return base_url + ext.lower()
 
