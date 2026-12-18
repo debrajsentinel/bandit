@@ -310,6 +310,7 @@ def add_region_and_context_region(
     col_offset,
     end_col_offset,
     code,
+    *,
     fallback_line=1,
 ):
     base_line = (
