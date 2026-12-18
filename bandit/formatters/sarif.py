@@ -241,10 +241,11 @@ def add_results(issues, run, lines=-1):
         run.results.append(result)
 
     for rule_id, rule in rules.items():
-        confidences = rule_confidences.get(rule_id)
-        if confidences:
+        confidences = rule_confidences.get(rule_id) or []
+        defined = [c for c in confidences if c != "UNDEFINED"]
+        if defined:
             min_conf = min(
-                confidences,
+                defined,
                 key=lambda c: (
                     constants.RANKING.index(c)
                     if c in constants.RANKING
@@ -252,6 +253,8 @@ def add_results(issues, run, lines=-1):
                 ),
             )
             rule.properties["precision"] = min_conf.lower()
+        else:
+            rule.properties.pop("precision", None)
 
     if len(rules) > 0:
         run.tool.driver.rules = list(rules.values())
@@ -274,6 +277,7 @@ def create_result(issue, rules, rule_indices, lines=-1):
         issue_dict["col_offset"],
         issue_dict["end_col_offset"],
         issue_dict["code"],
+        fallback_line=issue_dict["line_number"],
     )
 
     return om.Result(
@@ -301,20 +305,30 @@ def level_from_severity(severity):
 
 
 def add_region_and_context_region(
-    physical_location, line_range, col_offset, end_col_offset, code
+    physical_location,
+    line_range,
+    col_offset,
+    end_col_offset,
+    code,
+    fallback_line=1,
 ):
+    base_line = (
+        line_range[0]
+        if line_range
+        else (fallback_line if isinstance(fallback_line, int) else 1)
+    )
+    start_line = max(base_line, 1)
+    end_line = max(line_range[-1] if line_range else start_line, start_line)
+
     if code:
         first_line_number, snippet_lines = parse_code(code)
-        idx = line_range[0] - first_line_number
+        idx = start_line - first_line_number
         if 0 <= idx < len(snippet_lines):
             snippet = om.ArtifactContent(text=snippet_lines[idx])
         else:
             snippet = None
     else:
         snippet = None
-
-    start_line = line_range[0]
-    end_line = max(line_range[-1] if line_range else start_line, start_line)
 
     region_kwargs = {
         "start_line": start_line,
@@ -331,10 +345,11 @@ def add_region_and_context_region(
 
     physical_location.region = om.Region(**region_kwargs)
 
-    if code:
+    if code and snippet_lines:
+        ctx_start = max(first_line_number, 1)
         physical_location.context_region = om.Region(
-            start_line=first_line_number,
-            end_line=first_line_number + len(snippet_lines) - 1,
+            start_line=ctx_start,
+            end_line=ctx_start + len(snippet_lines) - 1,
             snippet=om.ArtifactContent(text="".join(snippet_lines)),
         )
 

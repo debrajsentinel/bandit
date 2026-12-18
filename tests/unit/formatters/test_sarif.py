@@ -233,3 +233,93 @@ class SarifFormatterTests(testtools.TestCase):
                 ]
             )
         self.assertEqual(["low", "low"], precisions)
+
+    def test_region_handles_empty_and_zero_linerange(self):
+        empty_lr = issue.Issue(
+            severity=bandit.HIGH,
+            cwe=issue.Cwe.SQL_INJECTION,
+            confidence=bandit.HIGH,
+            text="Empty linerange",
+            test_id="B608",
+            lineno=5,
+        )
+        empty_lr.fname = self.tmp_fname
+        empty_lr.linerange = []
+        empty_lr.test = "hardcoded_sql_expressions"
+
+        zero_lr = issue.Issue(
+            severity=bandit.HIGH,
+            cwe=issue.Cwe.SQL_INJECTION,
+            confidence=bandit.HIGH,
+            text="Zero linerange",
+            test_id="B608",
+            lineno=0,
+        )
+        zero_lr.fname = self.tmp_fname
+        zero_lr.linerange = [0, 1]
+        zero_lr.test = "hardcoded_sql_expressions"
+
+        self.manager.results = [empty_lr, zero_lr]
+        out_path = self.tmp_fname + ".bounds.sarif"
+        with open(out_path, "w") as out_f:
+            sarif.report(self.manager, out_f, bandit.LOW, bandit.LOW)
+        with open(out_path) as f:
+            data = json.load(f)
+        r0 = data["runs"][0]["results"][0]["locations"][0][
+            "physicalLocation"
+        ]["region"]
+        r1 = data["runs"][0]["results"][1]["locations"][0][
+            "physicalLocation"
+        ]["region"]
+        self.assertEqual(5, r0["startLine"])
+        self.assertEqual(5, r0["endLine"])
+        self.assertEqual(1, r1["startLine"])
+        self.assertEqual(1, r1["endLine"])
+
+    def test_rule_precision_ignores_undefined_when_defined_exists(self):
+        undef_issue = issue.Issue(
+            severity=bandit.MEDIUM,
+            cwe=issue.Cwe.OS_COMMAND_INJECTION,
+            confidence=bandit.UNDEFINED,
+            text="Undef conf",
+            test_id="B602",
+            lineno=1,
+        )
+        undef_issue.fname = "a.py"
+        undef_issue.linerange = [1]
+        undef_issue.test = "subprocess_popen_with_shell_equals_true"
+
+        high_issue = issue.Issue(
+            severity=bandit.MEDIUM,
+            cwe=issue.Cwe.OS_COMMAND_INJECTION,
+            confidence=bandit.HIGH,
+            text="High conf",
+            test_id="B602",
+            lineno=2,
+        )
+        high_issue.fname = "b.py"
+        high_issue.linerange = [2]
+        high_issue.test = "subprocess_popen_with_shell_equals_true"
+
+        self.manager.results = [undef_issue, high_issue]
+        out_path = self.tmp_fname + ".undef.sarif"
+        with open(out_path, "w") as out_f:
+            sarif.report(
+                self.manager, out_f, bandit.UNDEFINED, bandit.UNDEFINED
+            )
+        with open(out_path) as f:
+            data = json.load(f)
+        props = data["runs"][0]["tool"]["driver"]["rules"][0]["properties"]
+        self.assertEqual("high", props["precision"])
+
+        self.manager.results = [undef_issue]
+        with open(out_path, "w") as out_f:
+            sarif.report(
+                self.manager, out_f, bandit.UNDEFINED, bandit.UNDEFINED
+            )
+        with open(out_path) as f:
+            data_only_undef = json.load(f)
+        props_only_undef = data_only_undef["runs"][0]["tool"]["driver"][
+            "rules"
+        ][0]["properties"]
+        self.assertNotIn("precision", props_only_undef)
