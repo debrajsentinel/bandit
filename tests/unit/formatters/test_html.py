@@ -187,7 +187,12 @@ class HtmlFormatterTests(testtools.TestCase):
         i1.fname = "javascript:alert(1)"
         i2 = _get_issue_instance()
         i2.fname = " \tJaVaScRiPt:alert(2)"
-        get_issue_list.return_value = [i1, i2]
+        i3 = _get_issue_instance()
+        i3.fname = "data:text/html,<script>alert(3)</script>"
+        i4 = _get_issue_instance()
+        i4.fname = "dir/app.py"
+        i4.test_id = "B101"
+        get_issue_list.return_value = [i1, i2, i3, i4]
 
         with open(self.tmp_fname, "w") as tmp_file:
             b_html.report(self.manager, tmp_file, bandit.LOW, bandit.LOW)
@@ -196,8 +201,12 @@ class HtmlFormatterTests(testtools.TestCase):
             contents = f.read()
 
         self.assertNotIn('href="javascript:', contents.lower())
+        self.assertNotIn('href="data:', contents.lower())
         self.assertIn('href="#"', contents)
         self.assertIn("javascript:alert(1)", contents)
+        self.assertIn('href="dir/app.py"', contents)
+        self.assertIn('href="https://cwe.mitre.org/', contents)
+        self.assertIn('href="https://bandit.readthedocs.io/', contents)
 
 
 def _get_issue_instance(

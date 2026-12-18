@@ -259,22 +259,38 @@ class SarifFormatterTests(testtools.TestCase):
         zero_lr.linerange = [0, 1]
         zero_lr.test = "hardcoded_sql_expressions"
 
-        self.manager.results = [empty_lr, zero_lr]
+        neg_lr = issue.Issue(
+            severity=bandit.HIGH,
+            cwe=issue.Cwe.SQL_INJECTION,
+            confidence=bandit.HIGH,
+            text="Negative linerange",
+            test_id="B608",
+            lineno=-2,
+            col_offset=-1,
+            end_col_offset=0,
+        )
+        neg_lr.fname = self.tmp_fname
+        neg_lr.linerange = [-3, -1]
+        neg_lr.test = "hardcoded_sql_expressions"
+
+        self.manager.results = [empty_lr, zero_lr, neg_lr]
         out_path = self.tmp_fname + ".bounds.sarif"
         with open(out_path, "w") as out_f:
             sarif.report(self.manager, out_f, bandit.LOW, bandit.LOW)
         with open(out_path) as f:
             data = json.load(f)
-        r0 = data["runs"][0]["results"][0]["locations"][0][
-            "physicalLocation"
-        ]["region"]
-        r1 = data["runs"][0]["results"][1]["locations"][0][
-            "physicalLocation"
-        ]["region"]
+        results = data["runs"][0]["results"]
+        r0 = results[0]["locations"][0]["physicalLocation"]["region"]
+        r1 = results[1]["locations"][0]["physicalLocation"]["region"]
+        r2 = results[2]["locations"][0]["physicalLocation"]["region"]
         self.assertEqual(5, r0["startLine"])
         self.assertEqual(5, r0["endLine"])
         self.assertEqual(1, r1["startLine"])
         self.assertEqual(1, r1["endLine"])
+        self.assertEqual(1, r2["startLine"])
+        self.assertEqual(1, r2["endLine"])
+        self.assertNotIn("startColumn", r2)
+        self.assertNotIn("endColumn", r2)
 
     def test_rule_precision_ignores_undefined_when_defined_exists(self):
         undef_issue = issue.Issue(
