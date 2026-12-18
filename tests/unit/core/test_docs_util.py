@@ -47,9 +47,20 @@ class DocsUtilTests(testtools.TestCase):
             self.assertEqual(expected_xml, get_url(bid))
 
     def test_all_plugin_urls_match_doc_pages(self):
+        doc_dir = os.path.abspath(
+            os.path.join(
+                os.path.dirname(bandit.__file__),
+                "..",
+                "doc",
+                "source",
+                "plugins",
+            )
+        )
+        if not os.path.isdir(doc_dir):
+            self.skipTest("doc/source/plugins directory not available")
         doc_pages = {
             os.path.basename(p).replace(".rst", "")
-            for p in glob.glob("doc/source/plugins/*.rst")
+            for p in glob.glob(os.path.join(doc_dir, "*.rst"))
             if not p.endswith("index.rst")
         }
         for bid in extension_loader.MANAGER.plugins_by_id:

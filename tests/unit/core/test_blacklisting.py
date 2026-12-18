@@ -57,3 +57,18 @@ class BlacklistingTests(testtools.TestCase):
 
         prefix_node = ast.parse("import pickle_utils").body[0]
         self.assertIsNone(blacklisting.blacklist(_Ctx(prefix_node), config))
+
+        star_node = ast.parse("from pickle import *").body[0]
+        star_issue = blacklisting.blacklist(_Ctx(star_node), config)
+        self.assertIsNotNone(star_issue)
+        self.assertIn("pickle module", star_issue.text)
+
+        rel_node = ast.parse("from . import pickle").body[0]
+        rel_issue = blacklisting.blacklist(_Ctx(rel_node), config)
+        self.assertIsNotNone(rel_issue)
+        self.assertIn("pickle module", rel_issue.text)
+
+        crypto_node = ast.parse("from Crypto import Cipher").body[0]
+        crypto_issue = blacklisting.blacklist(_Ctx(crypto_node), config)
+        self.assertIsNotNone(crypto_issue)
+        self.assertIn("Crypto.Cipher", crypto_issue.text)

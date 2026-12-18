@@ -400,7 +400,14 @@ class ManagerTests(testtools.TestCase):
                 "# nosec_lines is a dict of line numbers"
             )
         )
+        self.assertIsNone(manager._parse_nosec_comment("# nosec2"))
         self.assertEqual(set(), manager._parse_nosec_comment("# nosec"))
+        self.assertEqual(
+            set(),
+            manager._parse_nosec_comment(
+                "# nosec(tkelsey): catching expected exception"
+            ),
+        )
         self.assertEqual(
             {"B101"}, manager._parse_nosec_comment("# nosec: B101")
         )
