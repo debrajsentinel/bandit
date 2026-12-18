@@ -147,6 +147,7 @@ This formatter outputs the issues as HTML.
 
 """
 import logging
+import re
 import sys
 from html import escape as html_escape
 
@@ -155,6 +156,17 @@ from bandit.core import test_properties
 from bandit.formatters import utils
 
 LOG = logging.getLogger(__name__)
+_UNSAFE_URI_RE = re.compile(
+    r"^(?:javascript|data|vbscript):", re.IGNORECASE
+)
+
+
+def _safe_href(value):
+    raw = str(value)
+    normalized = re.sub(r"[\x00-\x20\x7f]+", "", raw)
+    if _UNSAFE_URI_RE.match(normalized):
+        return "#"
+    return html_escape(raw, quote=True)
 
 
 @test_properties.accepts_baseline
@@ -266,7 +278,7 @@ pre {
     <b>Severity: </b>{severity}<br>
     <b>Confidence: </b>{confidence}<br>
     <b>CWE: </b><a href="{cwe_link}" target="_blank">CWE-{cwe.id}</a><br>
-    <b>File: </b><a href="{path}" target="_blank">{path}</a><br>
+    <b>File: </b><a href="{path_href}" target="_blank">{path}</a><br>
     <b>Line number: </b>{line_number}<br>
     <b>More info: </b><a href="{url}" target="_blank">{url}</a><br>
 {code}
@@ -368,11 +380,12 @@ pre {
             severity=html_escape(str(issue.severity), quote=True),
             confidence=html_escape(str(issue.confidence), quote=True),
             cwe=issue.cwe,
-            cwe_link=html_escape(str(issue.cwe.link()), quote=True),
+            cwe_link=_safe_href(issue.cwe.link()),
+            path_href=_safe_href(issue.fname),
             path=html_escape(str(issue.fname), quote=True),
             code=code,
             candidates=candidates,
-            url=html_escape(str(url), quote=True),
+            url=_safe_href(url),
             line_number=issue.lineno,
         )
 

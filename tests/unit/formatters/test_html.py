@@ -177,6 +177,28 @@ class HtmlFormatterTests(testtools.TestCase):
         self.assertIn("&lt;script&gt;", contents)
         self.assertIn("&lt;img src=x", contents)
 
+    @mock.patch("bandit.core.issue.Issue.get_code")
+    @mock.patch("bandit.core.manager.BanditManager.get_issue_list")
+    def test_unsafe_href_schemes_neutralized(self, get_issue_list, get_code):
+        self.manager.metrics.data["_totals"] = {"loc": 5, "nosec": 0}
+        get_code.return_value = "x = 1"
+
+        i1 = _get_issue_instance()
+        i1.fname = "javascript:alert(1)"
+        i2 = _get_issue_instance()
+        i2.fname = " \tJaVaScRiPt:alert(2)"
+        get_issue_list.return_value = [i1, i2]
+
+        with open(self.tmp_fname, "w") as tmp_file:
+            b_html.report(self.manager, tmp_file, bandit.LOW, bandit.LOW)
+
+        with open(self.tmp_fname) as f:
+            contents = f.read()
+
+        self.assertNotIn('href="javascript:', contents.lower())
+        self.assertIn('href="#"', contents)
+        self.assertIn("javascript:alert(1)", contents)
+
 
 def _get_issue_instance(
     severity=bandit.MEDIUM, cwe=123, confidence=bandit.MEDIUM
