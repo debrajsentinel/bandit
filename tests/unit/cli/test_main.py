@@ -372,6 +372,19 @@ class BanditCLIMainTests(testtools.TestCase):
             "ignore-nosec",
         )
 
+    def test_ini_int_and_level_parsers(self):
+        self.assertEqual(2, bandit._parse_ini_level("2", "level"))
+        self.assertEqual(4, bandit._parse_ini_level("HIGH", "confidence"))
+        self.assertRaisesRegex(
+            SystemExit, "2", bandit._parse_ini_int, "abc", "number"
+        )
+        self.assertRaisesRegex(
+            SystemExit, "2", bandit._parse_ini_level, "5", "level"
+        )
+        self.assertRaisesRegex(
+            SystemExit, "2", bandit._parse_ini_level, "invalid", "level"
+        )
+
     def test_log_option_source_preserves_falsy_zero_and_false(self):
         self.assertEqual(
             0, bandit._log_option_source(3, 3, 0, "max code lines")

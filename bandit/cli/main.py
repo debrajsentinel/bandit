@@ -616,7 +616,9 @@ def main():
             ini_options.get("output"),
             "output file",
         )
-        if isinstance(args.output_file, str):
+        if args.output_file == "-":
+            args.output_file = sys.stdout
+        elif isinstance(args.output_file, str):
             try:
                 args.output_file = open(
                     args.output_file, "w", encoding="utf-8"
